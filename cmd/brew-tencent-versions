@@ -1,0 +1,53 @@
+#!/bin/zsh -f
+# 只查询版本。联网时仅请求腾讯公开配置和下载跳转，不跟随安装包跳转。
+emulate -L zsh
+setopt pipefail
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1
+export HOMEBREW_API_AUTO_UPDATE_SECS=86400
+case "$*" in
+  --help|-h) print 'brew tencent-versions [--offline]  查看 Homebrew、应用包、QQ 运行版本和腾讯官网版本' ; exit 0 ;;
+  --offline|'') ;;
+  *) print -u2 '仅支持 --offline 或 --help' ; exit 2 ;;
+esac
+
+brew_bin=${HOMEBREW_BREW_FILE:-/opt/homebrew/bin/brew}
+if [[ ! -x "$brew_bin" ]]; then brew_bin=$(command -v brew) || exit 1; fi
+query_cask() {
+  local token=$1 app=$2 record plist short build
+  record=$("$brew_bin" list --versions --cask "$token" 2>/dev/null | /usr/bin/awk -v name="$token" '$1==name {print $2}')
+  plist="/Applications/$app.app/Contents/Info.plist"
+  short=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null) || short=''
+  build=$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null) || build=''
+  local direct
+  direct=$("$brew_bin" list --versions --cask "$token-direct" 2>/dev/null | /usr/bin/awk -v name="$token-direct" '$1==name {print $2}')
+  [[ -n "$direct" ]] && print -r -- "  个人 Tap 登记    $direct"
+  print -r -- "  原版 Cask 登记    ${record:-未查到}"
+  print -r -- "  应用包版本       ${short:-未查到} (${build:-未知})"
+}
+
+print 'QQ'
+query_cask qq QQ
+runtime=$(/usr/sbin/lsof -nP -a -c '/^QQ$/' -u "$UID" -d txt -Fn 2>/dev/null |
+  /usr/bin/sed -nE 's|^n.*/QQ/versions/([0-9.]+-[0-9]+)/QQUpdate\.app/.*|\1|p' | /usr/bin/sort -u)
+print -r -- "  QQ 已加载的更新  ${runtime:-未检测到，请在「关于 QQ」核对}"
+typeset -a opts
+opts=(-q -fsS --proto '=https' --connect-timeout 5 --max-time 15)
+result=0
+if [[ "$1" != --offline ]]; then
+  qq=$(/usr/bin/curl "${opts[@]}" --max-filesize 4194304 'https://qq-web.cdn-go.cn/im.qq.com_new/latest/rainbow/pcConfig.json' |
+    /usr/bin/jq -er '[.. | strings | select(startswith("https://qqdl.gtimg.cn/")) | capture("/QQ_(?<v>[0-9.]+)_[0-9_]+[.]dmg").v] | unique | if length == 1 then .[0] else empty end') || qq=''
+  print -r -- "  官网 Mac 版本    ${qq:-无法确认}"
+  [[ -n "$qq" ]] || result=1
+fi
+print '\n腾讯文档'
+query_cask tencent-docs TencentDocs
+if [[ "$1" != --offline ]]; then
+  arch=x64
+  if [[ "$(/usr/bin/uname -m)" == arm64 || "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then arch=arm64; fi
+  # 官网需要 GET。只提取版本号，不显示或持久化带时效的下载地址。
+  docs=$(/usr/bin/curl "${opts[@]}" --max-filesize 8192 -o /dev/null -w '%{redirect_url}\n' "https://docs.qq.com/api/package/get?channel_id=30001&version_id=latest&package_name=TencentDocs-$arch.dmg" |
+    /usr/bin/sed -nE "s|^https://desktop[-a-z0-9]*[.]docs[.]qq[.]com/Installer/30001/([0-9.]+)/TencentDocs-${arch}[.]dmg([?].*)?$|\\1|p") || docs=''
+  print -r -- "  官网 Mac 版本    ${docs:-无法确认}"
+  [[ -n "$docs" ]] || result=1
+fi
+exit "$result"
