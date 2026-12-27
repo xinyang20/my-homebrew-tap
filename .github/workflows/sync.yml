@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Check upstream and validate new releases
+        id: check
+        continue-on-error: true
         run: |
           set -euo pipefail
           zsh -n cmd/brew-tencent-versions
@@ -35,9 +37,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git add -- Casks/qq-direct.rb Casks/tencent-docs-direct.rb
+          for cask in Casks/qq-direct.rb Casks/tencent-docs-direct.rb; do
+            if [[ -f "$cask" ]]; then git add -- "$cask"; fi
+          done
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update Tencent macOS casks'
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
+      - name: Report incomplete sync
+        if: steps.check.outcome == 'failure'
+        run: exit 1

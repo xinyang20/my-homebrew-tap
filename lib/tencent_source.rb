@@ -19,7 +19,8 @@ module TencentSource
   end
 
   def qq_release
-    url = JSON.parse(request(QQ_CONFIG)).fetch("macOS").fetch("downloadUrl").split("?").first
+    config = request("-H", "Cache-Control: no-cache", "#{QQ_CONFIG}?ts=#{Time.now.to_i}")
+    url = JSON.parse(config).fetch("macOS").fetch("downloadUrl").split("?").first
     match = QQ_PATH.match(url) or raise "Unrecognized QQ release"
     [match[1], url]
   end

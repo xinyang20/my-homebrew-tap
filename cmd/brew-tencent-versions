@@ -34,7 +34,7 @@ typeset -a opts
 opts=(-q -fsS --proto '=https' --connect-timeout 5 --max-time 15)
 result=0
 if [[ "$1" != --offline ]]; then
-  qq=$(/usr/bin/curl "${opts[@]}" --max-filesize 4194304 'https://qq-web.cdn-go.cn/im.qq.com_new/latest/rainbow/pcConfig.json' |
+  qq=$(/usr/bin/curl "${opts[@]}" --max-filesize 4194304 -H 'Cache-Control: no-cache' "https://qq-web.cdn-go.cn/im.qq.com_new/latest/rainbow/pcConfig.json?ts=$(/bin/date +%s)" |
     /usr/bin/jq -er '[.. | strings | select(startswith("https://qqdl.gtimg.cn/")) | capture("/QQ_(?<v>[0-9.]+)_[0-9_]+[.]dmg").v] | unique | if length == 1 then .[0] else empty end') || qq=''
   print -r -- "  官网 Mac 版本    ${qq:-无法确认}"
   [[ -n "$qq" ]] || result=1

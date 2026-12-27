@@ -30,7 +30,7 @@ def package_digest(token, version, url)
     link = TencentSource.temporary_url(url)
     ok = system("/usr/bin/curl", "-qfsS", "--proto", "=https", "--max-time", "600", "--retry", "2",
                 "--max-filesize", "1600000000", "-o", dmg, link, err: File::NULL)
-    raise "Package download failed" unless ok
+    raise "Package download failed (curl #{$?.exitstatus})" unless ok
     raise "Mount failed" unless system("/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen",
                                        "-mountpoint", mount, dmg, out: File::NULL, in: File::NULL)
     begin
@@ -103,7 +103,8 @@ def sync(token, preview)
   current = File.exist?(file) ? File.read(file)[/^  version "([^"]+)"/, 1] : nil
   puts "#{token} #{version}"
   if current && (version.scan(/\d+/).map(&:to_i) <=> current.scan(/\d+/).map(&:to_i)) < 0
-    raise "Refusing downgrade"
+    warn "::warning::#{token} received an older release (#{version}). Keeping #{current}."
+    return
   end
   return if current == version && !preview
   if preview
@@ -126,4 +127,11 @@ def sync(token, preview)
 end
 
 abort "Use --preview or --publish" unless [%w[--preview], %w[--publish]].include?(ARGV)
-APPS.each_key { |token| sync(token, ARGV.first == "--preview") }
+failed = APPS.keys.reject do |token|
+  sync(token, ARGV.first == "--preview")
+  true
+rescue StandardError => e
+  warn "::error::#{token} failed (#{e.class} at #{e.backtrace.first.split("/").last})"
+  false
+end
+abort "Failed: #{failed.join(", ")}" unless failed.empty?
