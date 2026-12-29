@@ -102,7 +102,7 @@ def sync(token, preview)
   file = File.join(ROOT, "Casks", "#{token}.rb")
   current = File.exist?(file) ? File.read(file)[/^  version "([^"]+)"/, 1] : nil
   puts "#{token} #{version}"
-  if current && (version.scan(/\d+/).map(&:to_i) <=> current.scan(/\d+/).map(&:to_i)) < 0
+  if current && (TencentSource.version_key(version) <=> TencentSource.version_key(current)) < 0
     warn "::warning::#{token} received an older release (#{version}). Keeping #{current}."
     return
   end

@@ -33,7 +33,7 @@ brew install --cask xinyang20/my-homebrew-tap/tencent-docs-direct
 
 GitHub Actions 每天在 UTC 02:23 和 14:23 计划执行，支持手动运行。修改工作流、脚本或下载逻辑也会触发同步。公开仓库连续 60 天无活动时，GitHub 可能[停用计划运行](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
-- 读取腾讯发布的 macOS 版本和下载路径。上游返回旧版时保留当前 Cask，并在 Actions 中提示。
+- 同步时分别查询 QQ 官网的 CDN 和备用接口，在下载路径符合要求的结果中按完整版本号选择最新版。一个接口不可用时使用另一个，两个都不可用时报告失败。上游返回旧版时保留当前 Cask，并在 Actions 中提示。
 - 新版本在 macOS runner 上下载，挂载为只读，检查 Apple 签名、开发者团队、Bundle ID 和版本。校验通过才生成带 Homebrew 校验字段的 Cask。腾讯文档同时核验 Apple Silicon 与 Intel。
 - 仅提交两个 Cask 文件。一个应用失败时保留它的旧版本，另一个可以独立更新。失败会在 Actions 页面显示。
 - 下载时通过腾讯官方接口获取时效链接。腾讯文档只向当前发行版本提供链接，官网版本已变化时需等待下一轮同步。不同网络区域可能看到不同版本。
@@ -44,6 +44,7 @@ GitHub Actions 每天在 UTC 02:23 和 14:23 计划执行，支持手动运行�
 在 macOS 上用 Homebrew 7 测试。预览只查询版本、测试小范围下载并在内存中解析 Cask，不改本机安装。
 
 ```sh
+brew ruby -- "$PWD/script/test_qq_release.rb"  # 离线验证 QQ 版本选择
 brew ruby -- "$PWD/script/sync.rb" --preview
 ```
 

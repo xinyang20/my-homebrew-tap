@@ -5,7 +5,10 @@ require "uri"
 
 module TencentSource
   extend self
-  QQ_CONFIG = "https://qq-web.cdn-go.cn/im.qq.com_new/latest/rainbow/pcConfig.json"
+  QQ_CONFIGS = [
+    "https://qq-web.cdn-go.cn/im.qq.com_new/latest/rainbow/pcConfig.json",
+    "https://im.qq.com/proxy/domain/qq-web.cdn-go.cn/im.qq.com_new/latest/rainbow/pcConfig.json"
+  ].freeze
   QQ_API = "https://im.qq.com/http2rpc/gotrpc/noauth/trpc.qqntv2.urlsign.UrlSign/GetSign"
   QQ_PATH = %r{\Ahttps://qqdl\.gtimg\.cn/qqfile/QQNT(?:V2)?/[0-9.]+/release/[a-f0-9]+/QQ_(\d+\.\d+\.\d+_\d{6,8}_\d+)\.dmg\z}
   DOCS_API = "https://docs.qq.com/api/package/get?channel_id=30001&version_id=latest&package_name=TencentDocs-"
@@ -18,11 +21,28 @@ module TencentSource
     out
   end
 
+  def version_key(version)
+    version.scan(/\d+/).map(&:to_i)
+  end
+
   def qq_release
-    config = request("-H", "Cache-Control: no-cache", "#{QQ_CONFIG}?ts=#{Time.now.to_i}")
-    url = JSON.parse(config).fetch("macOS").fetch("downloadUrl").split("?").first
-    match = QQ_PATH.match(url) or raise "Unrecognized QQ release"
-    [match[1], url]
+    # A successful CDN response can still contain an older release.
+    candidates = QQ_CONFIGS.filter_map do |endpoint|
+      host = URI(endpoint).host
+      body = request("-H", "Cache-Control: no-cache", "#{endpoint}?ts=#{Time.now.to_i}")
+      config = JSON.parse(body)
+      mac = config["macOS"] if config.is_a?(Hash)
+      raise "Missing QQ download URL" unless mac.is_a?(Hash) && mac["downloadUrl"].is_a?(String)
+      url = mac["downloadUrl"].split("?", 2).first
+      match = QQ_PATH.match(url) or raise "Unrecognized QQ release"
+      puts "QQ #{host}: #{match[1]}"
+      [match[1], url]
+    rescue RuntimeError, JSON::ParserError => e
+      warn "::warning::Ignoring QQ configuration from #{host} (#{e.class})"
+      nil
+    end
+    raise "No valid QQ release" if candidates.empty?
+    candidates.max_by { |version, _| version_key(version) }
   end
 
   def docs_release(arch)
