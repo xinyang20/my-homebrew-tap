@@ -13,6 +13,11 @@ module ProductSource
 
   def release(token)
     name = APPS.fetch(token).first
+    # Actions fetches metadata in a separate step so the sync process has no token.
+    if (directory = ENV["PRODUCT_RELEASE_DIR"])
+      file = File.join(directory, "#{name}.json")
+      return parse(token, JSON.parse(File.read(file))) if File.file?(file)
+    end
     body, _, status = Open3.capture3("/usr/bin/curl", "-qfsS", "--proto", "=https", "--max-time", "20",
                                     "--retry", "2", "--retry-all-errors", "--max-filesize", "1048576",
                                     "https://api.github.com/repos/xinyang20/#{name}/releases/latest")

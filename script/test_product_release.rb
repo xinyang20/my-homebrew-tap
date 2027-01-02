@@ -56,6 +56,18 @@ reject_release { |_, asset| asset["browser_download_url"].sub!("github.com", "ex
 reject_release { |_, asset| asset["browser_download_url"].sub!("1.2.10", "1.2.9") }
 
 Dir.mktmpdir do |dir|
+  previous = ENV["PRODUCT_RELEASE_DIR"]
+  begin
+    ENV["PRODUCT_RELEASE_DIR"] = dir
+    ProductSource::APPS.each do |token, (name, *)|
+      data = fixture(name)
+      File.write(File.join(dir, "#{name}.json"), JSON.generate(data))
+      raise "Wrong release file" unless ProductSource.release(token) == ProductSource.parse(token, data)
+    end
+  ensure
+    ENV["PRODUCT_RELEASE_DIR"] = previous
+  end
+
   runner = Object.new
   def runner.releases(token) = [ProductSource.parse(token, fixture("TokenDog"))]
   def runner.package_digest(*) = raise("Unexpected download")

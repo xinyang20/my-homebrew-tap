@@ -31,9 +31,24 @@ jobs:
           brew ruby -- "$PWD/script/test_qq_release.rb"
           brew ruby -- "$PWD/script/test_product_release.rb"
           brew ruby -- "$PWD/cmd/brew-product-versions.rb" --offline
+      - name: Read GitHub releases with workflow authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/releases"
+          for name in TokenDog Uttervia; do
+            if gh api "repos/xinyang20/$name/releases/latest" > "$RUNNER_TEMP/releases/$name.tmp"; then
+              mv "$RUNNER_TEMP/releases/$name.tmp" "$RUNNER_TEMP/releases/$name.json"
+            else
+              echo "::warning::Retrying $name via the public API"
+            fi
+          done
       - name: Check upstream and validate new releases
         id: check
         continue-on-error: true
+        env:
+          PRODUCT_RELEASE_DIR: ${{ runner.temp }}/releases
         run: |
           set -euo pipefail
           brew ruby -- "$PWD/script/sync.rb" --publish
