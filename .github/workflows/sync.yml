@@ -1,15 +1,15 @@
-name: Sync Tencent casks
+name: Sync macOS casks
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/sync.yml", "script/**", "lib/**"]
+    paths: [".github/workflows/sync.yml", "script/**", "lib/**", "cmd/**"]
   schedule:
     - cron: "23 2,14 * * *"
 permissions:
   contents: read
 concurrency:
-  group: sync-tencent
+  group: sync-macos-casks
   cancel-in-progress: false
 jobs:
   sync:
@@ -25,27 +25,30 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Test QQ release selection offline
-        run: brew ruby -- "$PWD/script/test_qq_release.rb"
+      - name: Test release selection and version commands offline
+        run: |
+          zsh -n cmd/brew-tencent-versions
+          brew ruby -- "$PWD/script/test_qq_release.rb"
+          brew ruby -- "$PWD/script/test_product_release.rb"
+          brew ruby -- "$PWD/cmd/brew-product-versions.rb" --offline
       - name: Check upstream and validate new releases
         id: check
         continue-on-error: true
         run: |
           set -euo pipefail
-          zsh -n cmd/brew-tencent-versions
           brew ruby -- "$PWD/script/sync.rb" --publish
       - name: Commit only verified casks
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for cask in Casks/qq-direct.rb Casks/tencent-docs-direct.rb; do
+          for cask in Casks/qq-direct.rb Casks/tencent-docs-direct.rb Casks/tokendog.rb Casks/uttervia.rb; do
             if [[ -f "$cask" ]]; then git add -- "$cask"; fi
           done
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Update Tencent macOS casks'
+          git commit -m 'Update macOS casks'
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
       - name: Report incomplete sync
         if: steps.check.outcome == 'failure'
